@@ -14,6 +14,7 @@ export const DEFAULT_TEST_TIMEOUT_MS = Number(process.env.CLI_TEST_TIMEOUT_MS) |
 export function getDefaultTimeoutMs(mode: CliMode): number {
   switch (mode) {
     case 'analysis':
+    case 'native-review':
       return DEFAULT_ANALYSIS_TIMEOUT_MS;
     case 'chat':
       return DEFAULT_CHAT_TIMEOUT_MS;
@@ -126,9 +127,9 @@ export const CLI_ANALYSIS_JSON_SCHEMA = {
   },
 } as const;
 
-export type CliAnalysisPhase = 'triage' | 'review' | 'synthesis' | 'remediation';
+export type CliAnalysisPhase = 'triage' | 'review' | 'synthesis' | 'remediation' | 'native-adaptation';
 
-export function getAnalysisSchema(phase?: CliAnalysisPhase) {
+function getBaseAnalysisSchema(phase?: Exclude<CliAnalysisPhase, 'native-adaptation'>) {
   if (phase === 'remediation') return REMEDIATION_JSON_SCHEMA;
   if (!phase) return CLI_ANALYSIS_JSON_SCHEMA;
   if (phase === 'triage') {
@@ -260,6 +261,27 @@ export function getAnalysisSchema(phase?: CliAnalysisPhase) {
   };
 }
 
+export const NATIVE_ADAPTATION_SCHEMA = {
+  ...CLI_ANALYSIS_JSON_SCHEMA,
+  required: [...CLI_ANALYSIS_JSON_SCHEMA.required, 'nativeFindingCount'],
+  properties: {
+    ...CLI_ANALYSIS_JSON_SCHEMA.properties,
+    nativeFindingCount: { type: 'integer', minimum: 0 },
+    findings: {
+      type: 'array', items: {
+        ...CLI_ANALYSIS_JSON_SCHEMA.properties.findings.items,
+        required: [...CLI_ANALYSIS_JSON_SCHEMA.properties.findings.items.required, 'nativeFindingId'],
+        properties: { ...CLI_ANALYSIS_JSON_SCHEMA.properties.findings.items.properties, nativeFindingId: { type: 'string', minLength: 1 } },
+      },
+    },
+    intentAssessment: (getBaseAnalysisSchema('synthesis') as { properties: Record<string, unknown> }).properties.intentAssessment,
+  },
+};
+
+export function getAnalysisSchema(phase?: CliAnalysisPhase) {
+  return phase === 'native-adaptation' ? NATIVE_ADAPTATION_SCHEMA : getBaseAnalysisSchema(phase);
+}
+
 export interface BuildInvocationPlanParams {
   provider: CliProvider;
   mode: CliMode;
@@ -282,6 +304,19 @@ export async function buildCliInvocationPlan(
     case 'claude': {
       const resolved = await resolver(['claude']);
       const bin = resolved?.binary ?? 'claude';
+      if (mode === 'native-review') {
+        return {
+          provider, bin,
+          args: ['-p', '--output-format', 'json', '--no-session-persistence',
+            '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
+            '--tools', 'Read,Grep,Glob,Bash,Agent,Skill',
+            '--allowedTools', 'Read,Grep,Glob,Agent,Skill,Bash(git diff *),Bash(git show *),Bash(git log *),Bash(git status *),Bash(git rev-parse *),Bash(git ls-files *)',
+            '--disallowedTools', 'Edit,Write,NotebookEdit'],
+          stdinContent: prompt,
+          cleanupPaths: [],
+          parseStdout: parseClaudeChatResponse,
+        };
+      }
       const args =
         mode === 'analysis'
           ? [
@@ -308,6 +343,11 @@ export async function buildCliInvocationPlan(
               'none',
             ];
 
+      if (mode === 'analysis' && params.phase === 'native-adaptation') {
+        args[args.indexOf('--output-format') + 1] = 'json';
+        args.push('--json-schema', JSON.stringify(NATIVE_ADAPTATION_SCHEMA));
+      }
+
       return {
         provider: 'claude',
         bin,
@@ -315,6 +355,7 @@ export async function buildCliInvocationPlan(
         stdinContent: prompt,
         cleanupPaths: [],
         ...(mode === 'chat' ? { parseStdout: parseClaudeChatResponse } : {}),
+        ...(params.phase === 'native-adaptation' ? { parseStdout: parseClaudeStructuredResponse } : {}),
       };
     }
 
@@ -408,4 +449,15 @@ export function parseClaudeChatResponse(raw: string): string {
   }
   if (result.is_error === true) throw new CliError('CLI_EXECUTION_ERROR', 502, 'O Claude não concluiu a consulta.', { details: typeof result.result === 'string' ? result.result.slice(0, 2000) : undefined });
   return typeof result.result === 'string' ? result.result : raw;
+}
+
+export function parseClaudeStructuredResponse(raw: string): string {
+  // Reuse execution/permission checks, but structured results live outside `result`.
+  const text = parseClaudeChatResponse(raw);
+  let envelope: Record<string, unknown>;
+  try { envelope = JSON.parse(raw); } catch { return text; }
+  if (envelope?.type === 'result' && envelope.structured_output && typeof envelope.structured_output === 'object') {
+    return JSON.stringify(envelope.structured_output);
+  }
+  return text;
 }

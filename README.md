@@ -65,6 +65,45 @@ Para instruções em linguagem simples, interpretação dos resultados e um rote
 4. Clique em **Analisar Mudanças**.
 5. A revisão abre em **Diff & sugestões**, com duas barras laterais independentes e recolhíveis. À esquerda, busque e selecione os arquivos; o diff central e os detalhes à direita acompanham a seleção. À direita, **Explicação e correção** mostra os relatos em linguagem leiga, as soluções propostas e a opção **Prompt de IA**, para copiar ou baixar um prompt do arquivo selecionado. **Resumo**, **Verificações**, **Contexto** e **Chat** também ficam na barra direita. Use os ícones laterais, os botões da revisão ou **Esc** dentro de uma barra para recolhê-la. Em telas menores, elas abrem sobre o código, uma por vez. O seletor de arquivo, as setas e **Próxima sugestão** continuam disponíveis no diff.
 
+### Escolher o motor de code review
+
+Em **Configurar → Code review**, escolha **Review da plataforma** (as etapas e
+prompts atuais, com qualquer CLI) ou **Claude Code (/code-review)**. A escolha é
+preservada no navegador. O modo nativo usa o Claude Code instalado e autenticado,
+com o comando `/code-review` disponível; o seletor de assistente fica em Claude.
+
+O modo nativo monta dois commits em um repositório temporário com os conteúdos
+base/alvo preservados e executa `/code-review HEAD~1..HEAD` em modo não interativo.
+Isso mantém a comparação selecionada mesmo quando o alvo não é o checkout atual.
+O primeiro bloco recebe o relatório original do `/code-review`, em texto,
+Markdown, array JSON (inclusive em bloco de código) ou objeto com uma lista de
+achados. Um segundo
+bloco instrui o Claude a converter todos os pontos, incluindo **Important** e
+**Nits**, nos campos da plataforma, com saída JSON estruturada. Cada ponto recebe
+um ID original preservado. Objetos como `{file, line, summary, failure_scenario,
+severity}` mantêm o arquivo e a linha originais independentemente da redação e da
+formatação do JSON. Caminhos abreviados e faixas de linhas são resolvidos
+contra o snapshot. Achados distintos na mesma linha continuam separados, e o
+relatório não confirmado mantém confiança baixa. Arquivos citados que não estão
+no diff aparecem como referências, sem contar como arquivos alterados. Linhas
+citadas fora do contexto padrão do diff são exibidas com contexto adicional.
+Conteúdos omitidos do snapshot por tamanho ou formato
+continuam sendo uma limitação da revisão e são indicados no resumo.
+
+Diff, Blast Radius, relatos, triagem, checks, chat, prompts de correção por arquivo
+e consolidados, aplicação de sugestões e exportação continuam disponíveis.
+**Arquivos da revisão** permite visualizar, copiar e baixar o relatório original,
+o comando executado, o diff, os itens originais, o prompt de adaptação, o resultado
+JSON e o diagnóstico de cada tentativa de conversão. Se a conversão continuar
+incompleta após uma tentativa de reparo, os achados válidos e o relatório completo
+continuam disponíveis, com aviso na tela e no veredito. Uma conversão incompleta
+não recebe aprovação limpa, e uma nova análise não reutiliza esse cache. O prompt
+interno do `/code-review` pertence ao Claude Code; não é um arquivo gerado pela
+plataforma. Os caches dos dois motores são separados. Erros de autenticação,
+permissões, comando indisponível ou adaptação inválida são informados sem trocar
+automaticamente de motor. O timeout nativo é de dez minutos e pode ser ajustado
+com `CLAUDE_REVIEW_TIMEOUT_MS`.
+
 ---
 
 ## Estrutura do Projeto

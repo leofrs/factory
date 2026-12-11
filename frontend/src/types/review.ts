@@ -1,5 +1,13 @@
 export type CliProvider = 'claude' | 'codex' | 'antigravity' | 'custom';
 
+export type ReviewEngine = 'platform' | 'claude-code';
+
+export interface ReviewArtifact {
+  name: string;
+  content: string;
+  language: 'markdown' | 'json' | 'diff' | 'text';
+}
+
 export type CliErrorCode =
   | 'CLI_NOT_FOUND'
   | 'CLI_AUTH_ERROR'
@@ -63,6 +71,7 @@ export type FindingSource = 'ai' | 'tool';
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
 export interface CodeFinding {
+  nativeFindingId?: string;
   id: string; // Ex: "F1", "F2"
   filePath: string;
   lineNumber: number;
@@ -125,6 +134,7 @@ export interface DiffLine {
 }
 
 export interface FileDiff {
+  isReviewReference?: boolean;
   filePath: string;
   status: 'added' | 'modified' | 'deleted';
   additions: number;
@@ -265,6 +275,10 @@ export interface TestAuditReport {
 }
 
 export interface ReviewAnalysis {
+  reviewIncomplete?: boolean;
+  reviewWarnings?: string[];
+  reviewEngine?: ReviewEngine;
+  reviewArtifacts?: ReviewArtifact[];
   id: string;
   generatedAt: string;
   providerUsed: CliProvider;
@@ -300,6 +314,7 @@ export interface ReviewAnalysis {
 }
 
 export interface AnalyzeRequest {
+  reviewEngine?: ReviewEngine;
   repoPath: string;
   baseBranch?: string;
   targetBranch?: string;
@@ -363,6 +378,8 @@ export interface RepoBranchesResponse {
 }
 
 export type AnalysisStep =
+  | 'native_review'
+  | 'native_adaptation'
   | 'git'
   | 'ast'
   | 'blast_radius'
@@ -399,6 +416,7 @@ export type AnalyzeStreamEvent =
         | 'isWorkingTree'
         | 'generatedAt'
         | 'repoRules'
+        | 'reviewEngine'
       >;
     }
   | {

@@ -1,0 +1,44 @@
+[
+  {
+    "file": "modules/api/invoiceapi.js",
+    "line": 1694,
+    "summary": "The new \"per_listing_ranges\" method is saved and shown in the UI, but the invoice code never uses it. In the `appsWithCost` loop, the branches handle only `fixed`/`per_app`, `per_listing` and `per_reserve`. An app set to \"Per listing range\" is selected by the query (`clientCost._b_enabled: 1` plus the business plan), matches no branch, and adds no `appsCosts` entry, so the client is billed nothing for it. The switch at ~1657 (manual `changes.appsCosts`) also has no case for it. Fix: implement the ranges pricing in the invoice code (pick the range from the total listing count, then fixed + perListing × total), or keep the option hidden or blocked until billing supports it.",
+    "failure_scenario": "An admin configures an app with \"Per listing range\" (1-50: 10 fixed, 1 per listing; 51 and above: 20 fixed, 0.5 per listing). A client with 80 listings activates it, and the monthly invoice gets no charge line for the app. The admin sees a 'saved' configuration and revenue is lost without any error.",
+    "severity": "important"
+  },
+  {
+    "file": "modules/api/appcenterapi.js",
+    "line": 164,
+    "summary": "The new `appcenter.edit` check fires too often. The web form always sends `clientCost: { _b_enabled: 0 }` when costs are disabled (`application_details.js` ~1215). For any app whose stored document has no `clientCost` (`oldApp?.clientCost` is undefined), `_.isEqual({_b_enabled: 0}, undefined)` is false. Any user without `appcenter.edit` is then refused with ACCESSFORBIDDEN on every save of that app, even for an unrelated field such as the name. The same happens whenever the stored `clientCost` has legacy keys the form does not resend. Fix: treat a missing `clientCost` as equal to `{ _b_enabled: 0 }`, and compare only the normalised fields the form manages. Also run the comparison after the `_mccost`/`_s_chargeMethod` sanitisation, so a resubmitted ranges config is not seen as a change.",
+    "failure_scenario": "A support user with appcenter.view and the right to save apps, but not appcenter.edit, changes the description of an app that never had client costs. The form sends clientCost {_b_enabled:0}. The stored clientCost is undefined, so the values differ. checkPerm throws 'Role Not Granted' and the save is blocked.",
+    "severity": "important"
+  },
+  {
+    "file": "modules/api/appcenterapi.js",
+    "line": 205,
+    "summary": "The ranges are validated and the stale `_mccost`/`_s_chargeMethod` are removed only when `clientCost._b_enabled` is truthy. When costs are disabled but `_s_invoice` is \"per_listing_ranges\", unvalidated `ranges` are persisted as-is, along with any stale `_mccost`. The test 'should not validate ranges when clientCost is not enabled' locks this in. Re-enabling the costs later in the UI then loads garbage ranges. Fix: sanitise or drop `ranges` and `_s_invoice` when disabled, or validate whenever `_s_invoice === \"per_listing_ranges\"`.",
+    "failure_scenario": "An API caller saves clientCost {_b_enabled:0, _s_invoice:'per_listing_ranges', ranges:[{from:5,upTo:2,fixed:-1,perListing:'x'}]}. Nothing rejects it, and the invalid data is stored on the app.",
+    "severity": "nit"
+  },
+  {
+    "file": "modules/api/appcenterapi.js",
+    "line": 122,
+    "summary": "The server validation is looser than the client's. `isPositiveInteger` uses `Number.isInteger`, so values such as 1e300 pass. `ranges[i-1].upTo + 1` is then imprecise above 2^53, so a contiguity check can be wrong or accepted wrongly. `isValidRangeAmount` has no upper bound. The client enforces `Number.isSafeInteger`. Fix: use `Number.isSafeInteger` for from/upTo, and add a sensible maximum for fixed/perListing.",
+    "failure_scenario": "An API call sends ranges [{from:1,upTo:1e300,...},{from:1e300+1,upTo:null,...}]. 1e300+1 equals 1e300, so the contiguity check passes with a nonsensical range. fixed: 1e20 is also accepted as a price.",
+    "severity": "nit"
+  },
+  {
+    "file": "modules/api/appcenterapi.js",
+    "line": 123,
+    "summary": "The new persisted fields `ranges[].from`, `upTo`, `fixed` and `perListing` carry no type prefix. The root instructions say 'MongoDB field prefixes carry the type and are translated by modules/tinyback/prefixify.js: `_s_` string, `_i_` integer, `_f_` float...'. Because the fields are unprefixed, `df()` does not coerce or guard them, and correctness depends only on the hand-written validator. Fix: name them `_i_from`, `_i_upTo`, `_f_fixed`, `_f_perListing`, as the rest of `clientCost` does (`_i_percentage`, `_b_enabled`). If the plain names are intentional, say so explicitly.",
+    "failure_scenario": "A new consumer (invoice code, a script) assumes the usual prefix convention and finds no `_f_` fields. A string value that slips past the validator is stored without coercion, because prefixify only converts prefixed keys.",
+    "severity": "nit"
+  },
+  {
+    "file": "test/unit/modules/api/appcenterapi.test.js",
+    "line": 881,
+    "summary": "Two consecutive blank lines are left after `const expectedPerm = ...`. The pre-push hook runs `grunt` (lint), and most ESLint configs flag `no-multiple-empty-lines`. Fix: remove one of the blank lines.",
+    "failure_scenario": "`grunt` lint fails in the pre-push hook and blocks the push.",
+    "severity": "nit"
+  }
+]

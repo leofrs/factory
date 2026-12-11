@@ -26,6 +26,8 @@ interface AnalysisProgressBarProps {
 }
 
 const STEP_META: Record<AnalysisStep, { label: string; icon: React.ReactNode }> = {
+  native_review: { label: 'Claude Code · /code-review', icon: <Cpu className="h-3.5 w-3.5" /> },
+  native_adaptation: { label: 'Preparando revisão', icon: <FileSearch className="h-3.5 w-3.5" /> },
   git: {
     label: 'Git Diff',
     icon: <GitBranch className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />,

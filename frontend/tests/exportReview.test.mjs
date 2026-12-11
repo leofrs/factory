@@ -11,6 +11,13 @@ const { generateReviewMarkdown } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
 );
 
+test('export identifies the actual review engine and defaults legacy reviews to platform', () => {
+  const analysis = { repoName: 'demo', branchSummary: 'main...feature', providerUsed: 'claude', generatedAt: '2026-12-11',
+    stats: { filesChanged: 1, additions: 1, deletions: 0 }, plainLanguageSummary: 'Resumo', findings: [], checks: [] };
+  assert.match(generateReviewMarkdown(analysis), /Motor de revisão:\*\* Review da plataforma/);
+  assert.match(generateReviewMarkdown({ ...analysis, reviewEngine: 'claude-code' }), /Motor de revisão:\*\* Claude Code \(\/code-review\)/);
+});
+
 test('generateReviewMarkdown inclui veredito, objetivo, quality gates, achados ativos (sem dismissed) e notas', () => {
   const analysis = {
     id: '0123456789abcdef',

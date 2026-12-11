@@ -734,6 +734,15 @@ export function mergeToolAndAiFindings(
   const aiSeenCatKeys = new Set<string>();
   for (const ai of aiFindings) {
     const catKey = buildCategoryDedupKey(ai);
+    // Distinct native source items may report different bugs on the same line.
+    if (ai.nativeFindingId) {
+      const nativeKey = `native::${ai.nativeFindingId}`;
+      if (!aiSeenCatKeys.has(nativeKey)) {
+        aiSeenCatKeys.add(nativeKey);
+        merged.push({ ...ai, ...(ai.exploitPathNodeIds ? { exploitPathNodeIds: [...ai.exploitPathNodeIds] } : {}) });
+      }
+      continue;
+    }
     const matchedByCategory = toolByCatKey.get(catKey);
     if (matchedByCategory) {
       enrichToolFindingWithAi(matchedByCategory, ai);

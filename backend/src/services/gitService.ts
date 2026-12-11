@@ -219,11 +219,7 @@ export async function getGitDiff(
     }
   }));
   for (const file of files) {
-    if (
-      file.deletions ||
-      file.status === 'deleted' ||
-      (file.status !== 'added' && isDependencyManifest(file.filePath))
-    ) {
+    if (file.status !== 'added') {
       oldSources[file.filePath] = await readRevision(oldRevision, file.filePath);
     }
   }

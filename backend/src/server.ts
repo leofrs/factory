@@ -14,6 +14,7 @@ import {
   QualityCheckResult,
   RepoRulesMetadata,
   ReviewAnalysis,
+  ReviewEngine,
   TestAuditReport,
 } from './types/review.js';
 import { getBranchCommits, getGitBranches, getGitDiff } from './services/gitService.js';
@@ -23,7 +24,6 @@ import { buildStaticBlastRadius, type StaticBlast } from './services/blastRadius
 import {
   CliError,
   type CliStructuredOutput,
-  analyzeDiffWithLocalCli,
   detectInstalledClis,
   extractAstManifestAndUnits,
   normalizeObjective,
@@ -56,6 +56,7 @@ import {
 } from './services/checksService.js';
 import { runTestAudit } from './services/testAuditService.js';
 import { generateFindingReports } from './services/findingReportService.js';
+import { analyzeWithReviewEngine, validateReviewEngine } from './services/claudeCodeReviewService.js';
 import {
   SessionValidationError,
   getReviewSession,
@@ -108,6 +109,7 @@ async function buildFinalReviewAnalysis(params: {
   signal?: AbortSignal;
   diffHash: string;
   provider: CliProvider;
+  reviewEngine?: ReviewEngine;
   isWorkingTree: boolean;
   repoName: string;
   branchSummary: string;
@@ -140,13 +142,17 @@ async function buildFinalReviewAnalysis(params: {
     ...checks.flatMap((check) => check.findings),
     ...(testAuditFindings ?? []),
   ];
-  const mergedFindings = await generateFindingReports({
-    findings: mergeToolAndAiFindings(toolFindings, cliResult.findings),
-    provider,
-    repoPath: params.repoPath,
-    customCliCommand: params.customCliCommand,
-    signal: params.signal,
-  });
+  let mergedFindings = mergeToolAndAiFindings(toolFindings, cliResult.findings);
+  let findingReportsReady = false;
+  try {
+    mergedFindings = await generateFindingReports({ findings: mergedFindings, provider, repoPath: params.repoPath,
+      customCliCommand: params.customCliCommand, signal: params.signal });
+    findingReportsReady = true;
+  } catch (error) {
+    if (params.signal?.aborted || !(error instanceof CliError) || error.code === 'CLI_ABORTED' || !cliResult.reviewArtifacts) throw error;
+    cliResult.reviewIncomplete = true;
+    cliResult.reviewWarnings = [...(cliResult.reviewWarnings ?? []), `A preparação dos relatos ficou pendente: ${error.message} O relatório original foi preservado.`];
+  }
   const reconciledLayers = reconcileLayers(cliResult.layers, files, mergedFindings);
 
   const nodes = (
@@ -172,6 +178,7 @@ async function buildFinalReviewAnalysis(params: {
   const totalAdditions = files.reduce((acc, f) => acc + f.additions, 0);
   const totalDeletions = files.reduce((acc, f) => acc + f.deletions, 0);
   const verdict = computeReviewVerdict({
+    reviewIncomplete: cliResult.reviewIncomplete,
     findings: mergedFindings,
     checks,
     intentAssessment: cliResult.intentAssessment,
@@ -182,6 +189,9 @@ async function buildFinalReviewAnalysis(params: {
     id: diffHash,
     generatedAt: new Date().toISOString(),
     providerUsed: provider,
+    reviewEngine: params.reviewEngine ?? 'platform',
+    ...(cliResult.reviewArtifacts ? { reviewArtifacts: cliResult.reviewArtifacts } : {}),
+    ...(cliResult.reviewIncomplete ? { reviewIncomplete: true, reviewWarnings: cliResult.reviewWarnings } : {}),
     fromCache: false,
     isWorkingTree,
     repoName,
@@ -194,7 +204,7 @@ async function buildFinalReviewAnalysis(params: {
     commits,
     checks,
     stats: {
-      filesChanged: files.length,
+      filesChanged: files.filter(file => !file.isReviewReference).length,
       additions: totalAdditions,
       deletions: totalDeletions,
       criticalFindings: mergedFindings.filter((f) => f.severity === 'critical').length,
@@ -205,7 +215,7 @@ async function buildFinalReviewAnalysis(params: {
     files,
     contextUnits: cliResult.contextUnits,
     findings: mergedFindings,
-    findingReportsReady: true,
+    findingReportsReady,
     blastRadius: {
       nodes,
       edges,
@@ -323,6 +333,7 @@ app.post('/api/analyze', async (req, res) => {
       } satisfies ApiErrorResponse);
     }
 
+    validateReviewEngine(body.reviewEngine, body.cliProvider);
     const objective = normalizeObjective(body.objective);
     const checksConfig = normalizeChecksConfig(body.checksConfig);
     const checksFingerprint = computeChecksFingerprint(checksConfig);
@@ -354,11 +365,12 @@ app.post('/api/analyze', async (req, res) => {
         baseRulesHash: repoRules.rulesHash,
         checksFingerprint,
         contextFingerprint: snapshot.id,
+        reviewEngine: body.reviewEngine,
       }
     );
     if (!body.bypassCache) {
       const cached = getCachedAnalysis(diffHash);
-      if (cached && canReuseReviewContext(getChatContextCache(diffHash), snapshot, body.repoPath)) {
+      if (cached && !cached.reviewIncomplete && canReuseReviewContext(getChatContextCache(diffHash), snapshot, body.repoPath)) {
         return res.json(cached);
       }
     }
@@ -376,7 +388,9 @@ app.post('/api/analyze', async (req, res) => {
     });
 
     const [cliResult, checks] = await Promise.all([
-      analyzeDiffWithLocalCli({
+      analyzeWithReviewEngine({
+        reviewEngine: body.reviewEngine,
+        snapshot,
         provider: body.cliProvider,
         customCliCommand: body.customCliCommand,
         repoPath: body.repoPath,
@@ -413,6 +427,7 @@ app.post('/api/analyze', async (req, res) => {
       signal: controller.signal,
       diffHash,
       provider: body.cliProvider,
+      reviewEngine: body.reviewEngine,
       isWorkingTree,
       repoName,
       branchSummary,
@@ -451,6 +466,9 @@ app.post('/api/analyze/stream', async (req, res) => {
       error: 'Provedor de CLI inválido. Use claude, codex, antigravity ou custom.',
     } satisfies ApiErrorResponse);
   }
+
+  try { validateReviewEngine(body.reviewEngine, body.cliProvider); }
+  catch (err) { return sendErrorResponse(res, err, 'Motor de revisão inválido.'); }
 
   // Configura headers SSE imediatamente após validação inicial
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -518,12 +536,13 @@ app.post('/api/analyze/stream', async (req, res) => {
         baseRulesHash: repoRules.rulesHash,
         checksFingerprint,
         contextFingerprint: snapshot.id,
+        reviewEngine: body.reviewEngine,
       }
     );
 
     if (!body.bypassCache) {
       const cached = getCachedAnalysis(diffHash);
-      if (cached && canReuseReviewContext(getChatContextCache(diffHash), snapshot, body.repoPath)) {
+      if (cached && !cached.reviewIncomplete && canReuseReviewContext(getChatContextCache(diffHash), snapshot, body.repoPath)) {
         sendEvent({
           type: 'stage',
           step: 'done',
@@ -581,7 +600,9 @@ app.post('/api/analyze/stream', async (req, res) => {
     const totalDeletions = files.reduce((acc, f) => acc + f.deletions, 0);
 
     const [cliResult, checks] = await Promise.all([
-      analyzeDiffWithLocalCli({
+      analyzeWithReviewEngine({
+        reviewEngine: body.reviewEngine,
+        snapshot,
         provider: body.cliProvider,
         customCliCommand: body.customCliCommand,
         repoPath: body.repoPath,
@@ -615,6 +636,7 @@ app.post('/api/analyze/stream', async (req, res) => {
                 id: diffHash,
                 generatedAt: new Date().toISOString(),
                 providerUsed: body.cliProvider,
+                reviewEngine: body.reviewEngine ?? 'platform',
                 fromCache: false,
                 isWorkingTree,
                 repoName,
@@ -678,6 +700,7 @@ app.post('/api/analyze/stream', async (req, res) => {
       signal: controller.signal,
       diffHash,
       provider: body.cliProvider,
+      reviewEngine: body.reviewEngine,
       isWorkingTree,
       repoName,
       branchSummary,
@@ -702,7 +725,7 @@ app.post('/api/analyze/stream', async (req, res) => {
     sendEvent({
       type: 'stage',
       step: 'done',
-      message: 'Análise completa e síntese cross-layer finalizadas.',
+      message: body.reviewEngine === 'claude-code' ? 'Revisão do Claude Code concluída e disponível na plataforma.' : 'Análise completa e síntese cross-layer finalizadas.',
       progress: 100,
     });
     sendEvent({

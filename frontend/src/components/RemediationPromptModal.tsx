@@ -64,7 +64,7 @@ export function RemediationPromptModal({ isOpen, onClose, analysis, session, rep
       }
     }}>
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-800">
-        <div><h2 id="remediation-title" className="font-semibold">Prompt de correção</h2><p className="mt-1 text-xs text-slate-500">Toda a revisão · {scope.findingIds.length} achados abertos ou aceitos · {scope.findingIds.join(', ') || 'nenhum pendente'}</p><p className="mt-1 text-xs text-slate-500">Copie o prompt e envie ao agente executor da CLI.</p></div>
+        <div><h2 id="remediation-title" className="font-semibold">Prompt de correção</h2><p className="mt-1 text-xs text-slate-500">{analysis.reviewIncomplete ? 'Achados convertidos' : 'Toda a revisão'} · {scope.findingIds.length} achados abertos ou aceitos · {scope.findingIds.join(', ') || 'nenhum pendente'}</p><p className="mt-1 text-xs text-slate-500">Copie o prompt e envie ao agente executor da CLI.</p>{analysis.reviewIncomplete && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Há pontos sem conversão. Consulte o relatório original antes de concluir as correções.</p>}</div>
         <button type="button" className="ui-icon-button" aria-label="Fechar prompt de correção" onClick={onClose}><X className="h-4 w-4" /></button>
       </div>
       <div className="min-h-0 overflow-y-auto p-5 text-sm" aria-busy={loading}>

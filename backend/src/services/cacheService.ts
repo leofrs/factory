@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { ReviewAnalysis, ReviewObjectiveInput } from '../types/review.js';
+import { ReviewAnalysis, ReviewObjectiveInput, ReviewEngine } from '../types/review.js';
 import type { ReviewSnapshot } from './reviewContextService.js';
 import { normalizeObjective } from './cli/pipeline.js';
 
@@ -17,6 +17,7 @@ export interface CachedChatContext {
 }
 
 export interface ComputeDiffHashOptions {
+  reviewEngine?: ReviewEngine;
   objective?: ReviewObjectiveInput;
   commitHashes?: string[];
   baseRulesHash?: string;
@@ -47,7 +48,7 @@ export function computeDiffHash(
   return crypto
     .createHash('sha256')
     .update(
-      `${CACHE_SCHEMA_VERSION}::${repoPath}::${provider}::${normalizedCustom}::${objectiveHashPart}::${commitsPart}::${baseRulesPart}::${checksPart}::${options?.contextFingerprint ?? ''}::${diffText}`
+      `${CACHE_SCHEMA_VERSION}::${options?.reviewEngine ?? 'platform'}::${repoPath}::${provider}::${normalizedCustom}::${objectiveHashPart}::${commitsPart}::${baseRulesPart}::${checksPart}::${options?.contextFingerprint ?? ''}::${diffText}`
     )
     .digest('hex')
     .slice(0, 16);

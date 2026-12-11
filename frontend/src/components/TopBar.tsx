@@ -8,9 +8,12 @@ import type { Theme } from '../hooks/useTheme';
 import type {
   CliAvailability, CliProvider, CliTestResponse, RepoBranchesResponse,
   ReviewObjectiveInput,
+  ReviewEngine,
 } from '../types/review';
 
 interface TopBarProps {
+  reviewEngine: ReviewEngine;
+  onChangeReviewEngine: (engine: ReviewEngine) => void;
   hasAnalysis: boolean;
   theme: Theme;
   onToggleTheme: () => void;
@@ -59,6 +62,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
     healthRefreshing, onRefreshHealth, cliTestLoading, cliTestResult, onTestCli,
     objective, onChangeObjective, staticChecksEnabled, onChangeStaticChecksEnabled,
     runLocalTests, onChangeRunLocalTests,
+    reviewEngine, onChangeReviewEngine,
   } = props;
   const [configOpen, setConfigOpen] = useState(!hasAnalysis);
   const [objectiveOpen, setObjectiveOpen] = useState(false);
@@ -171,8 +175,16 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
             {branchesError && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{branchesError}</p>}
             <div className="flex flex-wrap items-end gap-4">
               <div className="min-w-0 flex-1 space-y-1.5 sm:min-w-64">
+                <label htmlFor="review-engine" className="field-label">Code review</label>
+                <select id="review-engine" value={reviewEngine} onChange={event => onChangeReviewEngine(event.target.value as ReviewEngine)} disabled={loading} className="ui-field w-full">
+                  <option value="platform">Review da plataforma</option>
+                  <option value="claude-code">Claude Code (/code-review)</option>
+                </select>
+                <p className="text-xs text-slate-500">{reviewEngine === 'claude-code' ? 'Executa o /code-review do Claude Code e disponibiliza os achados, arquivos e prompts na plataforma.' : 'Usa as etapas e os prompts de revisão da plataforma com o assistente selecionado.'}</p>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5 sm:min-w-64">
                 <label htmlFor="cli-provider" className="field-label">Assistente de IA</label>
-                <select id="cli-provider" value={cliProvider} onChange={(event) => onChangeCliProvider(event.target.value as CliProvider)} className="ui-field w-full">
+                <select id="cli-provider" value={cliProvider} onChange={(event) => onChangeCliProvider(event.target.value as CliProvider)} disabled={loading || reviewEngine === 'claude-code'} className="ui-field w-full">
                   {([['claude', 'Claude Code CLI'], ['codex', 'Codex CLI'], ['antigravity', 'Antigravity CLI']] as const).map(([provider, label]) => (
                     <option key={provider} value={provider}>{label}{cliAvailability?.[provider] ? cliAvailability.details?.[provider]?.version ? ` (${cliAvailability.details[provider]?.version})` : ' (detectado)' : ' (não detectado)'}</option>
                   ))}

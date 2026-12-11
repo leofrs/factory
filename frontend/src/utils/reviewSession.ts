@@ -324,6 +324,7 @@ export function computeEffectiveVerdict(
   const shouldApproveWithComments =
     !shouldRequestChanges &&
     (highFindings.length > 0 ||
+      analysis.reviewIncomplete ||
       mediumFindings.length > 0 ||
       dismissedToolFindings.length > 0 ||
       isObjectivePartial ||
@@ -347,6 +348,7 @@ export function computeEffectiveVerdict(
   }
 
   const reasons: string[] = [];
+  if (analysis.reviewIncomplete) reasons.push('A exibição da revisão está incompleta. Consulte o relatório original antes de concluir a revisão.');
   if (criticalFindings.length > 0) {
     reasons.push(
       `${criticalFindings.length} ${pluralize(criticalFindings.length, 'achado crítico detectado', 'achados críticos detectados')}`

@@ -7,9 +7,10 @@ import {
   ContextUnit,
   IntentAssessment,
   SemanticLayer,
+  ReviewArtifact,
 } from '../../types/review.js';
 
-export type CliMode = 'analysis' | 'chat' | 'test';
+export type CliMode = 'analysis' | 'chat' | 'test' | 'native-review';
 
 export class CliError extends Error {
   readonly code: CliErrorCode;
@@ -63,6 +64,9 @@ export interface CliRunParams {
 }
 
 export interface CliStructuredOutput {
+  reviewIncomplete?: boolean;
+  reviewWarnings?: string[];
+  reviewArtifacts?: ReviewArtifact[];
   plainLanguageSummary: string;
   layers: SemanticLayer[];
   contextUnits: ContextUnit[];

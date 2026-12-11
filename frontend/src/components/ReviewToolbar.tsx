@@ -1,10 +1,12 @@
 import React from 'react';
 import { AlertCircle, BookOpen, CheckCircle2, Files, Lightbulb, MessageSquare, RefreshCw, Share2, ShieldCheck, Terminal, X } from 'lucide-react';
-import type { QualityCheckResult, ReviewVerdict } from '../types/review';
+import type { QualityCheckResult, ReviewVerdict, ReviewEngine } from '../types/review';
 
 export type ReviewPanelId = 'details' | 'summary' | 'checks' | 'context' | 'chat';
 
 interface ReviewToolbarProps {
+  reviewEngine: ReviewEngine;
+  onViewArtifacts?: () => void;
   panel: ReviewPanelId | null;
   filesOpen: boolean;
   onToggleFiles: () => void;
@@ -21,7 +23,7 @@ interface ReviewToolbarProps {
   loading: boolean;
 }
 
-export function ReviewToolbar({ panel, filesOpen, onToggleFiles, onTogglePanel, verdict, fileCount, reviewedCount, checks, onExport, onGeneratePrompt, correction, onReanalyze, onDismissCorrection, loading }: ReviewToolbarProps) {
+export function ReviewToolbar({ panel, filesOpen, onToggleFiles, onTogglePanel, verdict, fileCount, reviewedCount, checks, onExport, onGeneratePrompt, correction, onReanalyze, onDismissCorrection, loading, reviewEngine, onViewArtifacts }: ReviewToolbarProps) {
   const checkProblems = checks.filter((check) => check.status === 'failed' || check.status === 'error').length;
   const decision = verdict?.decision;
   const summaryLabel = decision === 'request_changes' ? 'Solicitar alterações' : decision === 'approve_with_comments' ? 'Aprovar com comentários' : decision === 'approve' ? 'Aprovar' : 'Resumo';
@@ -47,6 +49,8 @@ export function ReviewToolbar({ panel, filesOpen, onToggleFiles, onTogglePanel, 
         ))}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
+        <span className="text-[11px] text-slate-500">{reviewEngine === 'claude-code' ? 'Claude Code · /code-review' : 'Review da plataforma'}</span>
+        {onViewArtifacts && <button type="button" onClick={onViewArtifacts} className="ui-button"><Files className="h-3.5 w-3.5" />Arquivos da revisão</button>}
         {correction && <div className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400" role="status">
           <button type="button" onClick={onReanalyze} disabled={loading} className="ui-button" title={`Correção ${correction.findingId} aplicada em ${correction.filePath}. Execute a análise novamente para validar.`}><RefreshCw className="h-3.5 w-3.5" />Revalidar correção</button>
           <button type="button" onClick={onDismissCorrection} className="ui-icon-button" aria-label="Dispensar sugestão de re-análise"><X className="h-3.5 w-3.5" /></button>

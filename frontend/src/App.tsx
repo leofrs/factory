@@ -14,6 +14,7 @@ import {
   QualityCheckResult,
   RepoBranchesResponse,
   ReviewAnalysis,
+  ReviewEngine,
   ReviewObjectiveInput,
   ReviewSessionPatchRequest,
   ReviewSessionState,
@@ -49,10 +50,12 @@ import { QualityGatesPanel } from './components/QualityGatesPanel';
 import { RemediationPromptModal } from './components/RemediationPromptModal';
 import { ExportReviewModal } from './components/ExportReviewModal';
 import { FindingReports } from './components/FindingReports';
+import { ReviewArtifactsModal } from './components/ReviewArtifactsModal';
 import { useTheme } from './hooks/useTheme';
 
 const STORAGE_PROVIDER_KEY = 'changestack.cliProvider';
 const STORAGE_CUSTOM_CMD_KEY = 'changestack.customCliCommand';
+const STORAGE_REVIEW_ENGINE_KEY = 'changestack.reviewEngine';
 const ANALYSIS_ID_PATTERN = /^[a-f0-9]{16}$/;
 const BUILTIN_PROVIDERS: Array<'claude' | 'codex' | 'antigravity'> = [
   'claude',
@@ -94,6 +97,11 @@ export function App() {
   const [filesOpen, setFilesOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   const [detailsOpen, setDetailsOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   const [cliProvider, setCliProvider] = useState<CliProvider>(() => readStoredProvider() ?? 'claude');
+  const [reviewEngine, setReviewEngine] = useState<ReviewEngine>(() => {
+    try { return window.localStorage.getItem(STORAGE_REVIEW_ENGINE_KEY) === 'claude-code' ? 'claude-code' : 'platform'; }
+    catch { return 'platform'; }
+  });
+  const effectiveProvider = reviewEngine === 'claude-code' ? 'claude' : cliProvider;
   const [customCliCommand, setCustomCliCommand] = useState<string>(() => readStoredCustomCommand());
   const [repoPath, setRepoPath] = useState('');
   const [baseBranch, setBaseBranch] = useState('');
@@ -105,6 +113,7 @@ export function App() {
   const [isDirPickerOpen, setIsDirPickerOpen] = useState(false);
   const [isRemediationModalOpen, setIsRemediationModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isArtifactsModalOpen, setIsArtifactsModalOpen] = useState(false);
   const [rerunChecksBanner, setRerunChecksBanner] = useState<{
     filePath: string;
     findingId: string;
@@ -171,8 +180,12 @@ export function App() {
 
   // Limpa resultado de teste quando o provedor ou comando customizado muda
   useEffect(() => {
+    try { window.localStorage.setItem(STORAGE_REVIEW_ENGINE_KEY, reviewEngine); } catch { /* Storage unavailable. */ }
+  }, [reviewEngine]);
+
+  useEffect(() => {
     setCliTestResult(null);
-  }, [cliProvider, customCliCommand]);
+  }, [cliProvider, customCliCommand, reviewEngine]);
 
   const loadHealth = useCallback(async (refresh = false) => {
     if (refresh) setHealthRefreshing(true);
@@ -292,15 +305,15 @@ export function App() {
     setCliTestResult(null);
     try {
       const result = await testCliConnection({
-        cliProvider,
-        customCliCommand: cliProvider === 'custom' ? customCliCommand : undefined,
+        cliProvider: effectiveProvider,
+        customCliCommand: effectiveProvider === 'custom' ? customCliCommand : undefined,
         repoPath: repoPath.trim() || undefined,
       });
       setCliTestResult(result);
     } catch (err) {
       setCliTestResult({
         ok: false,
-        provider: cliProvider,
+        provider: effectiveProvider,
         binary: null,
         version: null,
         latencyMs: 0,
@@ -523,7 +536,8 @@ export function App() {
           repoPath,
           baseBranch: baseBranch || undefined,
           targetBranch: targetBranch || 'HEAD',
-          cliProvider,
+          cliProvider: effectiveProvider,
+          reviewEngine,
           customCliCommand,
           checksConfig,
           ...(normalizedObjective ? { objective: normalizedObjective } : {}),
@@ -726,7 +740,7 @@ export function App() {
     if (loading) throw new Error('Aguarde a conclusão da análise para consultar esta revisão.');
     const res = await sendChatMessage({
       repoPath,
-      cliProvider,
+      cliProvider: effectiveProvider,
       customCliCommand,
       question,
       activeFilePath: selectedFilePath,
@@ -813,7 +827,9 @@ export function App() {
         onToggleTheme={toggleTheme}
         activeView={activeView}
         onChangeView={setActiveView}
-        cliProvider={cliProvider}
+        cliProvider={effectiveProvider}
+        reviewEngine={reviewEngine}
+        onChangeReviewEngine={setReviewEngine}
         onChangeCliProvider={setCliProvider}
         customCliCommand={customCliCommand}
         onChangeCustomCliCommand={setCustomCliCommand}
@@ -912,6 +928,16 @@ export function App() {
         </div>
       )}
 
+      {analysis?.reviewIncomplete && !loading && (
+        <div role="alert" className="mx-4 mt-3 shrink-0 rounded-xl border border-amber-400/50 bg-amber-50 p-4 text-xs text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>A revisão do Claude Code foi recebida, mas parte dos apontamentos não pôde ser exibida no código. O relatório original contém todos os pontos.</p>
+            <button type="button" className="ui-button" onClick={() => setIsArtifactsModalOpen(true)}>Ver relatório original</button>
+          </div>
+          {!!analysis.reviewWarnings?.length && <details className="mt-2"><summary className="cursor-pointer">Ver pendências da conversão</summary><ul className="mt-2 list-disc space-y-1 pl-4">{analysis.reviewWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
+        </div>
+      )}
+
       {!analysis ? (
         <div className="flex flex-1 items-center justify-center px-6 py-12 text-center">
           <div className="max-w-md">
@@ -933,6 +959,8 @@ export function App() {
             checks={analysis.checks ?? []}
             onExport={() => setIsExportModalOpen(true)}
             onGeneratePrompt={() => setIsRemediationModalOpen(true)}
+            reviewEngine={analysis.reviewEngine ?? 'platform'}
+            onViewArtifacts={analysis.reviewArtifacts?.length ? () => setIsArtifactsModalOpen(true) : undefined}
             correction={rerunChecksBanner}
             onReanalyze={() => void runAnalysis()}
             onDismissCorrection={() => setRerunChecksBanner(null)}
@@ -1020,14 +1048,14 @@ export function App() {
                 <ContextAndChat
                   mode={reviewPanel === 'context' ? 'context' : 'chat'}
                   analysisId={analysis.id}
-                  contextKey={JSON.stringify([repoPath, cliProvider, customCliCommand])}
+                  contextKey={JSON.stringify([repoPath, effectiveProvider, customCliCommand])}
                   activeFilePath={selectedFilePath}
                   contextUnits={activeContextUnits}
                   activeFinding={activeFindingForChat}
                   onClearActiveFinding={() => setActiveFindingForChat(null)}
                   onJumpToLine={setHighlightedLine}
                   onSendChat={handleSendChat}
-                  cliLabel={cliProvider}
+                  cliLabel={effectiveProvider}
                 />
               </div>
             </ReviewPanel>
@@ -1044,7 +1072,8 @@ export function App() {
         />
       )}
 
-      {analysis && <RemediationPromptModal isOpen={isRemediationModalOpen} onClose={() => setIsRemediationModalOpen(false)} analysis={analysis} session={session} repoPath={repoPath} cliProvider={cliProvider} customCliCommand={customCliCommand} />}
+      {analysis && <ReviewArtifactsModal isOpen={isArtifactsModalOpen} onClose={() => setIsArtifactsModalOpen(false)} artifacts={analysis.reviewArtifacts ?? []} />}
+      {analysis && <RemediationPromptModal isOpen={isRemediationModalOpen} onClose={() => setIsRemediationModalOpen(false)} analysis={analysis} session={session} repoPath={repoPath} cliProvider={effectiveProvider} customCliCommand={customCliCommand} />}
       {analysis && (
         <ExportReviewModal
           isOpen={isExportModalOpen}

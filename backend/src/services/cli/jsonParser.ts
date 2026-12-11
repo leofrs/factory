@@ -284,6 +284,7 @@ const ContextUnitSchema = z.object({
 });
 
 const CodeFindingSchema = z.object({
+  nativeFindingId: OptionalStringSchema,
   id: z.preprocess((v) => (v ? String(v) : ''), z.string()),
   filePath: z.preprocess((v) => (v ? String(v) : ''), z.string()),
   lineNumber: PositiveIntSchema.default(1),

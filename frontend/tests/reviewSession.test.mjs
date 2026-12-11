@@ -74,6 +74,15 @@ function makeBaseAnalysis(overrides = {}) {
   };
 }
 
+test('incomplete native adaptation keeps its warning even after all mapped findings are resolved', () => {
+  const analysis = makeBaseAnalysis({ reviewEngine: 'claude-code', reviewIncomplete: true,
+    findings: [makeFinding()], verdict: { ...makeBaseAnalysis().verdict,
+      pillars: Object.fromEntries(Object.keys(makeBaseAnalysis().verdict.pillars).map(key => [key, { status: 'pass', findingsCount: 0, summary: 'ok' }])) } });
+  const verdict = computeEffectiveVerdict(analysis, { F1: { status: 'resolved' } });
+  assert.equal(verdict.decision, 'approve_with_comments');
+  assert.ok(verdict.reasons.some(reason => reason.includes('incompleta')));
+});
+
 test('filterFindingsByTriage filtra corretamente nos 4 modos', () => {
   const findings = [
     makeFinding({ id: 'F1', severity: 'critical', source: 'ai' }),

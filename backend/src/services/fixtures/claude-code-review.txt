@@ -1,0 +1,14 @@
+The code review finished. It found 3 important issues and 4 nits. I haven't checked any of them against the code yet.
+
+Important
+1. Range validation can be bypassed (modules/api/appcenterapi.js:249, also :172). The guard compares the raw _s_invoice with === "per_listing_ranges", but df() later coerces _s_ fields with toString(). Sending _s_invoice: ["per_listing_ranges"] skips validation, then gets stored as the string with unvalidated ranges. The fix is to coerce first, or use String(), and decide on the coerced value.
+2. The new invoice type bills nothing (modules/api/invoiceapi.js:1695-1830). The invoice builder only handles fixed, per_app, per_listing and per_reserve, with no else. An app saved as per_listing_ranges is skipped with no error and no appsCosts entry. The <option> is rendered unconditionally, so an admin can already pick it before PROD-1677 ships. The fix is either to gate the option and the server acceptance behind a flag until PROD-1677, or to add an explicit branch or throw in the invoice builder. This ties to the release order in your PROD-1675 decision notes.
+3. Stale ranges are not stripped (appcenterapi.js:249). Validation only runs when the invoice type is per_listing_ranges. Sending ranges with another type, or with clientCost disabled, writes it straight to Mongo. The fix is to delete clientCost.ranges in that case, or reject it with INVALIDDATA.
+
+Nits
+- Permission check false positives (appcenterapi.js:168). normalizeClientCostForAuthorization diffs stored against form-built clientCost field by field. Legacy leftovers, such as _mccost on a percentage app, could make a user without appcenter.edit get ACCESSFORBIDDEN on unrelated edits. It should normalize only the fields relevant to the invoice type, and be tested with real legacy documents.
+- Non-object clientCost (appcenterapi.js:209). The path-key check doesn't cover a clientCost that is a string or an array, which df would store as-is. It should be rejected with INVALIDDATA.
+- Duplicated limits (application_details.js:38). MAX_LISTING_RANGES, MAX_RANGE_LIMIT and MAX_RANGE_AMOUNT are hand-copied from constants/appcenter.js, and the values are still "to confirm". Also, the planned test/ui/appcenterListingRanges.spec.mjs isn't in the diff.
+- Style (appcenterapi.js:166). There are stray double blank lines before normalizeClientCostForAuthorization and hasClientCostPathKey.
+
+I'd start with 1–3, since they are real contract and billing risks. Do you want me to confirm them in the code and fix them, with tests, starting with 2?

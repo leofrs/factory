@@ -22,6 +22,7 @@ export interface VerdictTestAuditInput {
 }
 
 export interface ComputeVerdictInput {
+  reviewIncomplete?: boolean;
   findings: CodeFinding[];
   checks?: VerdictCheckInput[];
   intentAssessment?: IntentAssessment;
@@ -267,6 +268,7 @@ export function computeReviewVerdict(input: ComputeVerdictInput): ReviewVerdict 
   const shouldApproveWithComments =
     !shouldRequestChanges &&
     (highFindings.length > 0 ||
+      input.reviewIncomplete ||
       mediumFindings.length > 0 ||
       intentAssessment?.overallAlignment === 'partial' ||
       hasTestAuditIssues ||
@@ -289,6 +291,7 @@ export function computeReviewVerdict(input: ComputeVerdictInput): ReviewVerdict 
   }
 
   const reasons: string[] = [];
+  if (input.reviewIncomplete) reasons.push('A exibição da revisão está incompleta. Consulte o relatório original antes de concluir a revisão.');
   if (criticalFindings.length > 0) {
     reasons.push(
       `${criticalFindings.length} ${pluralize(criticalFindings.length, 'achado crítico detectado', 'achados críticos detectados')}`

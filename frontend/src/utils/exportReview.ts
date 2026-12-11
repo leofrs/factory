@@ -90,6 +90,7 @@ export function generateReviewMarkdown(
       '',
       `- **Comparação:** \`${analysis.branchSummary}\``,
       `- **Provedor CLI:** \`${analysis.providerUsed}\``,
+      `- **Motor de revisão:** ${analysis.reviewEngine === 'claude-code' ? 'Claude Code (/code-review)' : 'Review da plataforma'}`,
       `- **Gerado em:** ${analysis.generatedAt}`,
       `- **Arquivos alterados:** ${analysis.stats.filesChanged} (+${analysis.stats.additions} / -${analysis.stats.deletions})`,
       '',
@@ -98,6 +99,7 @@ export function generateReviewMarkdown(
   );
 
   // 2. Veredito Executivo
+  if (analysis.reviewIncomplete) sections.push(['## Conversão incompleta', '', 'Consulte o relatório original do /code-review antes de concluir a revisão.', ...(analysis.reviewWarnings ?? []).map(warning => `- ${warning}`)].join('\n'));
   if (verdict) {
     const verdictLines: string[] = [
       '## Veredito Executivo',
