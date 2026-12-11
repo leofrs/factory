@@ -1,0 +1,133 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --scrollbar-track: #f8fafc;
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --graph-grid: #cbd5e1;
+    --graph-edge: #64748b;
+    --graph-arrow: #475569;
+    --graph-accent: #4f46e5;
+    --graph-danger: #e11d48;
+    --graph-label-bg: #ffffff;
+    --graph-label-text: #334155;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --scrollbar-track: #020617;
+    --scrollbar-thumb: #1e293b;
+    --scrollbar-thumb-hover: #334155;
+    --graph-grid: #1e293b;
+    --graph-edge: #64748b;
+    --graph-arrow: #475569;
+    --graph-accent: #818cf8;
+    --graph-danger: #fb7185;
+    --graph-label-bg: #0f172a;
+    --graph-label-text: #cbd5e1;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+}
+
+@layer components {
+  .ui-button {
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-900 dark:hover:text-white;
+  }
+
+  .ui-icon-button {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-100;
+  }
+
+  .ui-field {
+    @apply min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200;
+  }
+
+  .field-label {
+    @apply block text-xs font-medium text-slate-600 dark:text-slate-400;
+  }
+}
+
+@layer base {
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-indigo-500;
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-dash-flow {
+  animation: dashFlow 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dash-flow {
+    animation: none;
+  }
+}
+
+.review-markdown { overflow-wrap: anywhere; min-width: 0; }
+.review-markdown > * + * { margin-top: .75rem; }
+.review-markdown h1, .review-markdown h2, .review-markdown h3, .review-markdown h4 { font-weight: 600; line-height: 1.5; }
+.review-markdown h1 { font-size: 1.25em; }
+.review-markdown h2 { font-size: 1.15em; }
+.review-markdown ul { list-style: disc; padding-left: 1.4em; }
+.review-markdown ol { list-style: decimal; padding-left: 1.4em; }
+.review-markdown li + li { margin-top: .3rem; }
+.review-markdown p { white-space: pre-wrap; }
+.review-markdown :not(pre) > code { background: rgb(99 102 241 / .1); border-radius: .25rem; padding: .1rem .25rem; font-size: .95em; }
+.review-markdown a { color: #4f46e5; text-decoration: underline; }
+.review-markdown blockquote { border-left: 3px solid #94a3b8; padding-left: .75rem; }
+.markdown-code-block { max-width: 100%; overflow: hidden; border: 1px solid rgb(148 163 184 / .35); border-radius: .5rem; }
+.markdown-code-block pre { margin: 0; padding: .75rem; overflow-x: auto; white-space: pre; overflow-wrap: normal; background: rgb(148 163 184 / .08); }
+
+.review-sidebar { width: 2.75rem; }
+.review-sidebar.is-open { z-index: 20; }
+
+/* On narrow screens, expand over the code while keeping both sidebar rails available. */
+@media (max-width: 1023px) {
+  .review-sidebar.is-open .review-sidebar-header,
+  .review-sidebar.is-open .review-sidebar-content {
+    position: absolute;
+    width: min(24rem, calc(100vw - 2.75rem));
+    background: inherit;
+    box-shadow: 0 12px 30px rgb(15 23 42 / .14);
+  }
+  .review-sidebar.is-open .review-sidebar-header { top: 0; padding-inline: .75rem; }
+  .review-sidebar.is-open .review-sidebar-content { top: 3.5rem; bottom: 0; }
+  .review-sidebar-left.is-open .review-sidebar-header,
+  .review-sidebar-left.is-open .review-sidebar-content { left: 0; border-right: 1px solid var(--scrollbar-thumb); }
+  .review-sidebar-right.is-open .review-sidebar-header,
+  .review-sidebar-right.is-open .review-sidebar-content { right: 0; border-left: 1px solid var(--scrollbar-thumb); }
+}
+
+@media (min-width: 1024px) {
+  .review-sidebar-left.is-open { width: 15rem; }
+  .review-sidebar-right.is-open { width: 22rem; }
+}
+
+@media (min-width: 1440px) {
+  .review-sidebar-left.is-open { width: 17rem; }
+  .review-sidebar-right.is-open { width: 25rem; }
+}

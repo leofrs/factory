@@ -1,0 +1,26 @@
+export {
+  CliError,
+  MAX_CONCURRENCY,
+  DEFAULT_MAX_CHARS_PER_BATCH,
+  reconcileLayers,
+  filterNoiseFiles,
+  packLayersIntoBatches,
+  buildReviewBatches,
+  runPhase3CrossLayerSynthesis,
+  extractAstManifestAndUnits,
+  normalizeObjective,
+  formatRepoRulesPromptBlock,
+  analyzeDiffWithLocalCli,
+  detectInstalledClis,
+  runLocalCli,
+  testCliConnection,
+} from './cli/index.js';
+export type {
+  CliStructuredOutput,
+  ReviewBatch,
+  TouchedSymbolsEntry,
+  PrecomputedAstData,
+  AnalysisPipelineCallbacks,
+  Phase3SynthesisParams,
+  Phase3SynthesisResult,
+} from './cli/index.js';
